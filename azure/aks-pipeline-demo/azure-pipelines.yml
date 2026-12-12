@@ -1,0 +1,109 @@
+trigger:
+  - main
+
+variables:
+  containerRegistry: "acrpipelinedemo.azurecr.io"
+  dockerRegistryServiceConnection: "acr-service-connection"
+  imageRepository: "aks-pipeline-demo"
+  dockerfilePath: "$(Build.SourcesDirectory)/Dockerfile"
+  tag: "$(Build.BuildId)"
+  imagePullSecret: "acr-auth-secret"
+  vmImageName: "ubuntu-latest"
+  azureServiceConnection: "azure-service-connection"
+
+stages:
+  - stage: Validate
+    displayName: "Validate Infrastructure"
+    jobs:
+      - job: TerraformPlan
+        displayName: "Terraform Plan"
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - task: AzureCLI@2
+            displayName: "Terraform Init and Plan"
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: "bash"
+              scriptLocation: "inlineScript"
+              addSpnToEnvironment: true
+              inlineScript: |
+                set -euo pipefail
+
+                export ARM_CLIENT_ID="$servicePrincipalId"
+                export ARM_TENANT_ID="$tenantId"
+                export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+                export ARM_OIDC_TOKEN="$idToken"
+                export ARM_USE_OIDC=true
+
+                terraform init
+                terraform validate
+                terraform plan -out=tfplan
+
+                echo "Terraform plan completed successfully"
+
+  - stage: Build
+    displayName: "Build and Push"
+    dependsOn: Validate
+    jobs:
+      - job: Build
+        displayName: "Build and push image"
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - task: Docker@2
+            displayName: "Build and push image to ACR"
+            inputs:
+              command: buildAndPush
+              repository: $(imageRepository)
+              dockerfile: $(dockerfilePath)
+              containerRegistry: $(dockerRegistryServiceConnection)
+              tags: |
+                $(tag)
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publish manifests"
+            inputs:
+              artifactName: "manifests"
+              path: "manifests"
+
+  - stage: Deploy
+    displayName: "Deploy to AKS"
+    dependsOn: Build
+    jobs:
+      - deployment: Deploy
+        displayName: "Deploy to AKS"
+        pool:
+          vmImage: $(vmImageName)
+        environment: "aks-pipeline-demo"
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: DownloadPipelineArtifact@2
+                  displayName: "Download manifests"
+                  inputs:
+                    artifactName: "manifests"
+                    downloadPath: "$(System.ArtifactsDirectory)/manifests"
+
+                - task: KubernetesManifest@1
+                  displayName: "Create imagePullSecret"
+                  inputs:
+                    action: "createSecret"
+                    connectionType: "kubernetesServiceConnection"
+                    kubernetesServiceConnection: "aks-service-connection"
+                    secretType: "dockerRegistry"
+                    secretName: "$(imagePullSecret)"
+                    dockerRegistryEndpoint: "$(dockerRegistryServiceConnection)"
+
+                - task: KubernetesManifest@1
+                  displayName: "Deploy to AKS"
+                  inputs:
+                    action: "deploy"
+                    connectionType: "kubernetesServiceConnection"
+                    kubernetesServiceConnection: "aks-service-connection"
+                    manifests: |
+                      $(System.ArtifactsDirectory)/manifests/deployment.yml
+                      $(System.ArtifactsDirectory)/manifests/service.yml
+                    containers: "$(containerRegistry)/$(imageRepository):$(tag)"
+                    imagePullSecrets: "$(imagePullSecret)"

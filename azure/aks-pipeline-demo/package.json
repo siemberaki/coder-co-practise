@@ -1,0 +1,9 @@
+{
+  "name": "aks-pipeline-demo",
+  "version": "1.0.0",
+  "description": "Simple app for AKS pipeline demo",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
