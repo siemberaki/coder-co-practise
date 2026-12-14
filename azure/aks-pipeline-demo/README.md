@@ -272,15 +272,3 @@ Destroy the Azure resources provisioned by Terraform:
 ```bash
 terraform destroy
 ```
-
-## Contributing
-
-Contributions are welcome. Suggested improvements include:
-
-- Adding automated application tests.
-- Using Helm instead of plain Kubernetes manifests.
-- Adding ACR image vulnerability scanning.
-- Applying ingress, TLS, autoscaling, and network policies.
-- Adding staging and production environments.
-- Replacing Terraform backend credentials or static configuration with project variables and Workload Identity Federation.
-- Adding monitoring with Azure Monitor and container logs.
