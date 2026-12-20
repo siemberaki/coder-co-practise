@@ -52,3 +52,17 @@ hey -z 60s -c 50 https://<your-container-app-fqdn>/work
 ```
 
 During the test, observe the container scale up dynamically from 0 replicas to match the incoming demand.
+
+## Screenshots
+
+### Container App Deployment
+![Container App deployment](screenshots/aca-deployment.png)
+
+### Health Check
+![ACA health endpoint](screenshots/aca-health.png)
+
+### Autoscaling Metrics
+![Azure metrics for CPU usage and replica count](screenshots/aca-metrics.png)
+
+### Work Completion
+![Work completion response](screenshots/aca-work-complete.png)
